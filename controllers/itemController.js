@@ -1,16 +1,14 @@
 const supabase = require("../config/supabaseClient");
 
 exports.addItem = async (req, res) => {
-  const { list_id, name, quantity, price, category } = req.body;
+  const { name, price, list_id, category } = req.body;
 
   const { data, error } = await supabase
     .from("grocery_items")
-    .insert([
-      { list_id, name, quantity, price, category }
-    ])
+    .insert([{ name, price, list_id, category }])
     .select();
 
-  if (error) return res.status(400).json({ error: error.message });
+  if (error) return res.status(500).json({ error: error.message });
 
   res.json(data);
 };
@@ -23,7 +21,7 @@ exports.getItems = async (req, res) => {
     .select("*")
     .eq("list_id", list_id);
 
-  if (error) return res.status(400).json({ error: error.message });
+  if (error) return res.status(500).json({ error: error.message });
 
   res.json(data);
 };
@@ -32,15 +30,33 @@ exports.updateItem = async (req, res) => {
   const { id } = req.params;
   const { purchased } = req.body;
 
-  const { data, error } = await supabase
+  const { data: updatedItem, error } = await supabase
     .from("grocery_items")
     .update({ purchased })
     .eq("id", id)
-    .select();
+    .select()
+    .single();
 
-  if (error) return res.status(400).json({ error: error.message });
+  if (error) return res.status(500).json({ error: error.message });
 
-  res.json(data);
+  // 🔥 AUTO MOVE TO PANTRY
+  if (purchased) {
+    const { data: listData } = await supabase
+      .from("grocery_lists")
+      .select("user_id")
+      .eq("id", updatedItem.list_id)
+      .single();
+
+    await supabase.from("pantry_items").insert([
+      {
+        user_id: listData.user_id,
+        name: updatedItem.name,
+        quantity: 1,
+      },
+    ]);
+  }
+
+  res.json(updatedItem);
 };
 
 exports.deleteItem = async (req, res) => {
@@ -51,7 +67,7 @@ exports.deleteItem = async (req, res) => {
     .delete()
     .eq("id", id);
 
-  if (error) return res.status(400).json({ error: error.message });
+  if (error) return res.status(500).json({ error: error.message });
 
-  res.json({ message: "Item deleted" });
+  res.json({ message: "Item deleted successfully" });
 };
